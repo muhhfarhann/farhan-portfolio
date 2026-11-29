@@ -1,20 +1,22 @@
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
-import './globals.css';
+import type { Metadata } from "next";
+import { Bebas_Neue, Inter } from "next/font/google";
+import "./globals.css";
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+const bebasNeue = Bebas_Neue({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-bebas",
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
-  title: 'Portfolio | Muhammad Farhan',
-  description: 'Portfolio Muhammad Farhan',
+  title: "FARHAN | Full-Stack Developer — Netflix Style Portfolio",
+  description:
+    "Personal Portfolio of Muhammad Farhan built with Next.js, TypeScript, and Framer Motion.",
 };
 
 export default function RootLayout({
@@ -23,8 +25,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-50 transition-colors duration-500`}>
+    <html
+      lang="id"
+      className={`${bebasNeue.variable} ${inter.variable} dark scroll-smooth`}
+    >
+      <body className="bg-[#141414] text-white antialiased selection:bg-[#E50914] selection:text-white font-sans overflow-x-hidden">
         {children}
       </body>
     </html>
