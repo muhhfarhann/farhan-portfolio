@@ -3,7 +3,23 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { VIEWER_PROFILES, ViewerProfile } from "./NetflixIntro";
-import type { AIRecommendationResult } from "../../api/recomendation/route";
+
+export interface RecommendHighlight {
+  title: string;
+  tag: string;
+  href: string;
+}
+
+export interface AIRecommendationResult {
+  matchScore: number;
+  badge: string;
+  headline: string;
+  summary: string;
+  highlights: RecommendHighlight[];
+  ctaText: string;
+  ctaHref: string;
+  source: "gemini-ai" | "smart-engine";
+}
 
 interface AIRecommendationProps {
   viewer: ViewerProfile;
@@ -117,6 +133,150 @@ const PROFILE_PICKS: Record<
   },
 };
 
+// Mesin pencocok pintar di sisi browser (aktif otomatis jika /api/recommend 404 atau statis)
+function getLocalSmartMatch(
+  query: string,
+  viewerRole: string,
+): AIRecommendationResult {
+  const q = query.toLowerCase();
+
+  if (
+    q.includes("instansi") ||
+    q.includes("pemerintah") ||
+    q.includes("internal") ||
+    q.includes("sistem") ||
+    q.includes("kantor") ||
+    q.includes("aman")
+  ) {
+    return {
+      matchScore: 99,
+      badge: "GOVTECH VERIFIED",
+      headline: "Teruji Menangani Sistem Internal Instansi & Keamanan Data",
+      summary:
+        "Muhammad Farhan memiliki rekam jejak langsung di lingkungan pemerintahan, mulai dari pengembangan sistem web internal di KP2MI (berstatus NDA) hingga pengalaman di Ditjen Bina Bangda Kemendagri.",
+      highlights: [
+        {
+          title: "Internal Web System — KP2MI",
+          tag: "GovTech • NDA",
+          href: "#portfolio",
+        },
+        { title: "Kemendagri Internship", tag: "Episode 02", href: "#tentang" },
+        {
+          title: "Zahir Database Certification",
+          tag: "Basis Data",
+          href: "#certif",
+        },
+      ],
+      ctaText: "Diskusikan Kebutuhan Sistem",
+      ctaHref: "#kontak",
+      source: "smart-engine",
+    };
+  }
+
+  if (
+    q.includes("company") ||
+    q.includes("bisnis") ||
+    q.includes("1ads") ||
+    q.includes("website") ||
+    q.includes("proyek") ||
+    viewerRole === "client"
+  ) {
+    return {
+      matchScore: 99,
+      badge: "CLIENT READY",
+      headline: "Siap Membangun Website Korporat Cepat, Modern & SEO-Ready",
+      summary:
+        "Terbukti lewat rilis produksi 1ADS (PT Riga Maju Bersama), Farhan terbiasa menerjemahkan identitas bisnis menjadi website profesional yang cepat dan responsif di semua layar.",
+      highlights: [
+        {
+          title: "1ADS — PT Riga Maju Bersama",
+          tag: "Live Production",
+          href: "#portfolio",
+        },
+        {
+          title: "Official Studio Partners",
+          tag: "Swasta & Pemerintah",
+          href: "#clients",
+        },
+        {
+          title: "Direct Project Inquiry",
+          tag: "Fast Response",
+          href: "#kontak",
+        },
+      ],
+      ctaText: "Mulai Konsultasi Proyek",
+      ctaHref: "#kontak",
+      source: "smart-engine",
+    };
+  }
+
+  if (
+    q.includes("laravel") ||
+    q.includes("php") ||
+    q.includes("mysql") ||
+    q.includes("backend") ||
+    q.includes("api") ||
+    q.includes("stack") ||
+    q.includes("arsitektur")
+  ) {
+    return {
+      matchScore: 98,
+      badge: "TECH & BACKEND MATCH",
+      headline: "Kuat di Ekosistem Next.js/MERN Sekaligus PHP, Laravel & MySQL",
+      summary:
+        "Selain membangun frontend modern berbasis Next.js & TypeScript, Farhan berperan sebagai Backend Developer di Capstone Dicoding x DBS Foundation serta menguasai perancangan RESTful API & relasi database.",
+      highlights: [
+        {
+          title: "Full-Stack Bootcamp Capstone",
+          tag: "Backend Role",
+          href: "#tentang",
+        },
+        {
+          title: "Internal System KP2MI",
+          tag: "RESTful API & MySQL",
+          href: "#portfolio",
+        },
+        {
+          title: "Dicoding & Zahir Credentials",
+          tag: "Verified Track",
+          href: "#certif",
+        },
+      ],
+      ctaText: "Hubungi untuk Diskusi Teknis",
+      ctaHref: "#kontak",
+      source: "smart-engine",
+    };
+  }
+
+  return {
+    matchScore: 99,
+    badge: "TOP TALENT PICK",
+    headline: "Full-Stack Developer Adaptif untuk Tim Engineering Modern",
+    summary:
+      "Menggabungkan penguasaan ekosistem React, Next.js, TypeScript, dan MERN Stack dengan pengalaman kerja nyata di sektor swasta (PT Riga Maju Bersama) maupun instansi pemerintah (KP2MI & Kemendagri).",
+    highlights: [
+      {
+        title: "Featured Releases Catalog",
+        tag: "3 Production Titles",
+        href: "#portfolio",
+      },
+      {
+        title: "Academic & Bootcamp Journey",
+        tag: "GPA 3.58 • Dicoding",
+        href: "#tentang",
+      },
+      {
+        title: "4 Industry Certifications",
+        tag: "2024 — 2025",
+        href: "#certif",
+      },
+    ],
+    ctaText: "Jadwalkan Interview / Kontak",
+    ctaHref: "#kontak",
+    source: "smart-engine",
+  };
+}
+
 export default function AIRecommendation({
   viewer,
   onSelectViewer,
@@ -141,10 +301,19 @@ export default function AIRecommendation({
           viewerRole: viewer.id,
         }),
       });
+
+      if (!res.ok) {
+        // Jika /api/recommend 404, jalankan pencocokan lokal dengan jeda halus
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        setAiResult(getLocalSmartMatch(finalQuery, viewer.id));
+        return;
+      }
+
       const data = (await res.json()) as AIRecommendationResult;
       setAiResult(data);
     } catch {
-      setAiResult(null);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      setAiResult(getLocalSmartMatch(finalQuery, viewer.id));
     } finally {
       setIsLoading(false);
     }
@@ -308,7 +477,7 @@ export default function AIRecommendation({
           <AnimatePresence mode="wait">
             {aiResult && (
               <motion.div
-                key={aiResult.headline}
+                key={aiResult.headline + query}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
@@ -336,7 +505,6 @@ export default function AIRecommendation({
                   {aiResult.summary}
                 </p>
 
-                {/* Highlighted Watchlist dari AI */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
                   {aiResult.highlights?.map((item, i) => (
                     <a

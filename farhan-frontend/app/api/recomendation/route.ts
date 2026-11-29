@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
-export interface RecommendHighlight {
+interface RecommendHighlight {
   title: string;
   tag: string;
   href: string;
 }
 
-export interface AIRecommendationResult {
+interface AIRecommendationResult {
   matchScore: number;
   badge: string;
   headline: string;
@@ -34,19 +34,17 @@ interface GeminiApiResponse {
 
 const PORTFOLIO_CONTEXT = `
 Nama: Muhammad Farhan
-Peran: Full-Stack Web Developer (Sejak 2022, berbasis di Jakarta Timur)
-Pendidikan: S1 Teknologi Informasi, Universitas Bina Sarana Informatika (2022-2026), IPK/GPA 3.58.
-Tech Stack Utama: MERN Stack (MongoDB, Express.js, React.js, Node.js), Next.js, TypeScript, Tailwind CSS, PHP Native, Laravel, MySQL, RESTful API.
-Pengalaman & Proyek:
-1. 1ADS - PT Riga Maju Bersama (https://www.1adsagency.com/): Pengembangan platform web korporat produksi nyata untuk agensi OOH Advertising & Digital Printing.
-2. Internal Web System - KP2MI (Kementerian Pelindungan Pekerja Migran Indonesia): Pengembangan aplikasi web internal instansi pemerintah (GovTech, status NDA/Restricted).
-3. Ministry of Home Affairs (Kemendagri - Ditjen Bina Bangda): Internship IT Support & Web Developer untuk pemeliharaan aplikasi web skala birokrasi.
-4. Dicoding x DBS Foundation Bootcamp: Spesialisasi Full-Stack Web Developer (Backend Developer di Capstone Project).
-5. Sertifikasi: Dicoding Indonesia (2025), IDCamp x Dicoding (2024), Zahir International Basis Data (2024), Software Development BSI (2024).
-Section Anchor di Website: #tentang (My Journey), #portfolio (Featured Releases), #certif (Credentials), #clients (Partners), #kontak (Hire Me).
+Peran: Full-Stack Web Developer (Sejak 2022, Jakarta Timur)
+Pendidikan: S1 Teknologi Informasi, Universitas Bina Sarana Informatika (2022-2026), GPA 3.58.
+Tech Stack: MERN Stack (MongoDB, Express.js, React.js, Node.js), Next.js, TypeScript, Tailwind CSS, PHP, Laravel, MySQL, RESTful API.
+Proyek & Pengalaman:
+1. 1ADS - PT Riga Maju Bersama (https://www.1adsagency.com/): Website korporat produksi nyata untuk OOH Advertising & Digital Printing.
+2. Internal Web System - KP2MI: Sistem aplikasi web internal instansi pemerintah (GovTech, status NDA/Restricted).
+3. Kemendagri (Ditjen Bina Bangda): Internship IT Support & Web Developer.
+4. Dicoding x DBS Foundation Bootcamp: Full-Stack Web Developer (Backend Developer di Capstone Project).
+5. Sertifikasi: Dicoding Indonesia (2025), IDCamp x Dicoding (2024), Zahir International Basis Data (2024), BSI Software Development (2024).
 `;
 
-// Fallback pintar jika GEMINI_API_KEY belum diisi atau sedang limit
 function getSmartFallback(
   query: string,
   viewerRole: string,
@@ -57,7 +55,8 @@ function getSmartFallback(
     q.includes("instansi") ||
     q.includes("pemerintah") ||
     q.includes("internal") ||
-    q.includes("sistem")
+    q.includes("sistem") ||
+    q.includes("kantor")
   ) {
     return {
       matchScore: 99,
@@ -87,9 +86,8 @@ function getSmartFallback(
   if (
     q.includes("company") ||
     q.includes("bisnis") ||
-    q.includes("klien") ||
     q.includes("1ads") ||
-    q.includes("iklan") ||
+    q.includes("website") ||
     viewerRole === "client"
   ) {
     return {
@@ -133,7 +131,7 @@ function getSmartFallback(
       badge: "BACKEND & DB MATCH",
       headline: "Fondasi Kuat di Arsitektur RESTful API, PHP/Laravel & MySQL",
       summary:
-        "Selain menguasai PHP, Laravel, dan MySQL sejak bangku kuliah (IPK 3.58), Farhan juga berperan sebagai Backend Developer utama pada proyek Capstone Dicoding x DBS Foundation.",
+        "Selain menguasai PHP, Laravel, dan MySQL sejak bangku kuliah (GPA 3.58), Farhan juga berperan sebagai Backend Developer utama pada proyek Capstone Dicoding x DBS Foundation.",
       highlights: [
         {
           title: "Full-Stack Bootcamp Capstone",
@@ -200,25 +198,24 @@ export async function POST(req: Request) {
     const prompt = `
 Kamu adalah "FarhanFlix AI Concierge", asisten rekomendasi pintar bergaya Netflix di website portofolio Muhammad Farhan.
 Profil pengunjung saat ini: ${viewerRole}.
-Pertanyaan / kebutuhan pengunjung: "${query || "Rekomendasikan keunggulan utama Muhammad Farhan untuk saya"}"
+Pertanyaan pengunjung: "${query || "Rekomendasikan keunggulan utama Muhammad Farhan"}"
 
-Data fakta Muhammad Farhan:
+Data fakta:
 ${PORTFOLIO_CONTEXT}
 
-Tugasmu: Berikan rekomendasi yang jujur, meyakinkan, elegan, dan hanya berdasarkan data fakta di atas dalam Bahasa Indonesia.
-Kembalikan HANYA JSON murni sesuai skema berikut tanpa markdown:
+Kembalikan HANYA JSON murni sesuai struktur berikut:
 {
-  "matchScore": angka antara 94 sampai 99,
-  "badge": "teks singkat huruf besar maks 3 kata contoh: 99% HIRING MATCH",
-  "headline": "judul singkat 1 kalimat menarik ala kurator Netflix",
-  "summary": "penjelasan 2 kalimat padat mengapa Farhan cocok dengan kebutuhan pengunjung",
+  "matchScore": 99,
+  "badge": "TOP HIRING MATCH",
+  "headline": "judul singkat 1 kalimat",
+  "summary": "penjelasan 2 kalimat padat dalam Bahasa Indonesia",
   "highlights": [
-    { "title": "nama proyek/pengalaman", "tag": "label singkat", "href": "pilih salah satu: #portfolio, #tentang, #certif, #clients, #kontak" }
+    { "title": "nama proyek/pengalaman", "tag": "label singkat", "href": "#portfolio" }
   ],
   "ctaText": "teks tombol aksi singkat",
   "ctaHref": "#kontak"
 }
-Pastikan array "highlights" berisi tepat 3 item relevan.
+Pastikan "highlights" berisi 3 item dan "href" hanya memilih dari: #portfolio, #tentang, #certif, #clients, #kontak.
 `;
 
     const response = await fetch(

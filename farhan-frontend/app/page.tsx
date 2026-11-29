@@ -1,6 +1,5 @@
 "use client";
 
-import AIRecommendation from "./components/home/AIRecommendation";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
@@ -11,6 +10,7 @@ import MenuButton from "./components/home/MenuButton";
 import Main from "./components/home/Main";
 import ContainerMain from "./components/home/ContainerMain";
 import Hero from "./components/home/Hero";
+import AIRecommendation from "./components/home/AIRecommendation";
 import About from "./components/home/About";
 import Portfolio from "./components/home/Portfolio";
 import Client from "./components/home/Client";
@@ -48,7 +48,6 @@ export default function Home() {
   const [index, setIndex] = useState(0);
   const [activeSection, setActiveSection] = useState("beranda");
 
-  // Cek sessionStorage agar saat refresh tidak perlu mengulang intro kecuali diklik manual
   useEffect(() => {
     const savedProfileId = sessionStorage.getItem("farhanflix_profile");
     if (savedProfileId) {
@@ -64,10 +63,10 @@ export default function Home() {
       setIsScroll(scrollY > 40);
 
       if (scrollY < 500) setActiveSection("beranda");
-      else if (scrollY >= 500 && scrollY < 1500) setActiveSection("tentang");
-      else if (scrollY >= 1500 && scrollY < 2300) setActiveSection("portfolio");
-      else if (scrollY >= 2300 && scrollY < 3000) setActiveSection("certif");
-      else if (scrollY >= 3000 && scrollY < 3600) setActiveSection("clients");
+      else if (scrollY >= 500 && scrollY < 1800) setActiveSection("tentang");
+      else if (scrollY >= 1800 && scrollY < 2600) setActiveSection("portfolio");
+      else if (scrollY >= 2600 && scrollY < 3300) setActiveSection("certif");
+      else if (scrollY >= 3300 && scrollY < 3900) setActiveSection("clients");
       else setActiveSection("kontak");
     };
 
@@ -119,7 +118,6 @@ export default function Home() {
             </div>
 
             <div className="ml-auto flex items-center gap-3 sm:gap-4">
-              {/* Badge Status Open to Work ala Live Streaming */}
               <a
                 href="#kontak"
                 className="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded bg-zinc-900/90 border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-[#E50914] transition"
@@ -128,7 +126,6 @@ export default function Home() {
                 <span>AVAILABLE</span>
               </a>
 
-              {/* Tombol Avatar Profil Netflix (Klik untuk ganti profil / replay intro) */}
               <button
                 type="button"
                 onClick={handleReplayIntro}
