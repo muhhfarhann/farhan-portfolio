@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { motion, Variants } from 'framer-motion';
+import DigitCNNLab from './DigitCNNLab';
 
 interface TechItem {
   img?: string;
@@ -324,6 +325,8 @@ export default function Portfolio({ firstStack }: PortfolioProps) {
             );
           })}
         </motion.div>
+
+        <DigitCNNLab />
       </div>
     </section>
   );

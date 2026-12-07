@@ -3,23 +3,10 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { VIEWER_PROFILES, ViewerProfile } from "./NetflixIntro";
-
-export interface RecommendHighlight {
-  title: string;
-  tag: string;
-  href: string;
-}
-
-export interface AIRecommendationResult {
-  matchScore: number;
-  badge: string;
-  headline: string;
-  summary: string;
-  highlights: RecommendHighlight[];
-  ctaText: string;
-  ctaHref: string;
-  source: "gemini-ai" | "smart-engine";
-}
+import {
+  AIRecommendationResult,
+  predictPortfolioIntent,
+} from "@/lib/ml/intentInference";
 
 interface AIRecommendationProps {
   viewer: ViewerProfile;
@@ -124,158 +111,14 @@ const PROFILE_PICKS: Record<
       },
       {
         match: "96% Match",
-        tag: "GITHUB & NETWORK",
-        title: "Eksplorasi Repositori & Koneksi",
-        desc: "Terhubung langsung lewat GitHub untuk melihat gaya penulisan kode dan riwayat kontribusi.",
-        href: "#tentang",
+        tag: "CUSTOM ML / DL",
+        title: "Neural Network & CNN From Scratch",
+        desc: "Model NLP MLP & CNN MNIST yang dirancang dan dilatih dari awal tanpa API pihak ketiga.",
+        href: "#ml-lab",
       },
     ],
   },
 };
-
-// Mesin pencocok pintar di sisi browser (aktif otomatis jika /api/recommend 404 atau statis)
-function getLocalSmartMatch(
-  query: string,
-  viewerRole: string,
-): AIRecommendationResult {
-  const q = query.toLowerCase();
-
-  if (
-    q.includes("instansi") ||
-    q.includes("pemerintah") ||
-    q.includes("internal") ||
-    q.includes("sistem") ||
-    q.includes("kantor") ||
-    q.includes("aman")
-  ) {
-    return {
-      matchScore: 99,
-      badge: "GOVTECH VERIFIED",
-      headline: "Teruji Menangani Sistem Internal Instansi & Keamanan Data",
-      summary:
-        "Muhammad Farhan memiliki rekam jejak langsung di lingkungan pemerintahan, mulai dari pengembangan sistem web internal di KP2MI (berstatus NDA) hingga pengalaman di Ditjen Bina Bangda Kemendagri.",
-      highlights: [
-        {
-          title: "Internal Web System — KP2MI",
-          tag: "GovTech • NDA",
-          href: "#portfolio",
-        },
-        { title: "Kemendagri Internship", tag: "Episode 02", href: "#tentang" },
-        {
-          title: "Zahir Database Certification",
-          tag: "Basis Data",
-          href: "#certif",
-        },
-      ],
-      ctaText: "Diskusikan Kebutuhan Sistem",
-      ctaHref: "#kontak",
-      source: "smart-engine",
-    };
-  }
-
-  if (
-    q.includes("company") ||
-    q.includes("bisnis") ||
-    q.includes("1ads") ||
-    q.includes("website") ||
-    q.includes("proyek") ||
-    viewerRole === "client"
-  ) {
-    return {
-      matchScore: 99,
-      badge: "CLIENT READY",
-      headline: "Siap Membangun Website Korporat Cepat, Modern & SEO-Ready",
-      summary:
-        "Terbukti lewat rilis produksi 1ADS (PT Riga Maju Bersama), Farhan terbiasa menerjemahkan identitas bisnis menjadi website profesional yang cepat dan responsif di semua layar.",
-      highlights: [
-        {
-          title: "1ADS — PT Riga Maju Bersama",
-          tag: "Live Production",
-          href: "#portfolio",
-        },
-        {
-          title: "Official Studio Partners",
-          tag: "Swasta & Pemerintah",
-          href: "#clients",
-        },
-        {
-          title: "Direct Project Inquiry",
-          tag: "Fast Response",
-          href: "#kontak",
-        },
-      ],
-      ctaText: "Mulai Konsultasi Proyek",
-      ctaHref: "#kontak",
-      source: "smart-engine",
-    };
-  }
-
-  if (
-    q.includes("laravel") ||
-    q.includes("php") ||
-    q.includes("mysql") ||
-    q.includes("backend") ||
-    q.includes("api") ||
-    q.includes("stack") ||
-    q.includes("arsitektur")
-  ) {
-    return {
-      matchScore: 98,
-      badge: "TECH & BACKEND MATCH",
-      headline: "Kuat di Ekosistem Next.js/MERN Sekaligus PHP, Laravel & MySQL",
-      summary:
-        "Selain membangun frontend modern berbasis Next.js & TypeScript, Farhan berperan sebagai Backend Developer di Capstone Dicoding x DBS Foundation serta menguasai perancangan RESTful API & relasi database.",
-      highlights: [
-        {
-          title: "Full-Stack Bootcamp Capstone",
-          tag: "Backend Role",
-          href: "#tentang",
-        },
-        {
-          title: "Internal System KP2MI",
-          tag: "RESTful API & MySQL",
-          href: "#portfolio",
-        },
-        {
-          title: "Dicoding & Zahir Credentials",
-          tag: "Verified Track",
-          href: "#certif",
-        },
-      ],
-      ctaText: "Hubungi untuk Diskusi Teknis",
-      ctaHref: "#kontak",
-      source: "smart-engine",
-    };
-  }
-
-  return {
-    matchScore: 99,
-    badge: "TOP TALENT PICK",
-    headline: "Full-Stack Developer Adaptif untuk Tim Engineering Modern",
-    summary:
-      "Menggabungkan penguasaan ekosistem React, Next.js, TypeScript, dan MERN Stack dengan pengalaman kerja nyata di sektor swasta (PT Riga Maju Bersama) maupun instansi pemerintah (KP2MI & Kemendagri).",
-    highlights: [
-      {
-        title: "Featured Releases Catalog",
-        tag: "3 Production Titles",
-        href: "#portfolio",
-      },
-      {
-        title: "Academic & Bootcamp Journey",
-        tag: "GPA 3.58 • Dicoding",
-        href: "#tentang",
-      },
-      {
-        title: "4 Industry Certifications",
-        tag: "2024 — 2025",
-        href: "#certif",
-      },
-    ],
-    ctaText: "Jadwalkan Interview / Kontak",
-    ctaHref: "#kontak",
-    source: "smart-engine",
-  };
-}
 
 export default function AIRecommendation({
   viewer,
@@ -293,7 +136,7 @@ export default function AIRecommendation({
 
     setIsLoading(true);
     try {
-      const res = await fetch("/api/recommend", {
+      const res = await fetch("/api/recomendation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -303,17 +146,14 @@ export default function AIRecommendation({
       });
 
       if (!res.ok) {
-        // Jika /api/recommend 404, jalankan pencocokan lokal dengan jeda halus
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        setAiResult(getLocalSmartMatch(finalQuery, viewer.id));
+        setAiResult(predictPortfolioIntent(finalQuery, viewer.id));
         return;
       }
 
       const data = (await res.json()) as AIRecommendationResult;
       setAiResult(data);
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      setAiResult(getLocalSmartMatch(finalQuery, viewer.id));
+      setAiResult(predictPortfolioIntent(finalQuery, viewer.id));
     } finally {
       setIsLoading(false);
     }
@@ -333,7 +173,7 @@ export default function AIRecommendation({
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#E50914]/15 border border-[#E50914]/40 mb-2.5">
               <span className="w-2 h-2 rounded-full bg-[#E50914] animate-pulse" />
               <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#E50914]">
-                FARHANFLIX AI ENGINE
+                FARHAN NEURAL MATCH ENGINE
               </span>
             </div>
             <h2 className="font-bebas text-4xl sm:text-5xl text-white tracking-wide">
@@ -416,20 +256,23 @@ export default function AIRecommendation({
           </motion.div>
         </AnimatePresence>
 
-        {/* Kotak Interaktif: Ask FarhanFlix AI Matchmaker */}
+        {/* Kotak Interaktif: Ask Farhan Custom Neural Network */}
         <div className="rounded-xl bg-linear-to-br from-[#1b1b1b] via-[#151515] to-[#201012] border border-zinc-800 p-6 sm:p-8 shadow-2xl">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
             <div>
               <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                <span className="text-[#E50914]">✦</span> Ask FarhanFlix AI
-                Concierge
+                <span className="text-[#E50914]">✦</span> Ask Farhan Neural
+                Matcher
               </h3>
               <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                Ceritakan posisi yang sedang kamu rekrut atau proyek website
-                yang ingin dibuat—AI akan mencocokkannya dengan portofolio
-                Farhan.
+                Ditenagai Custom MLP Neural Network yang dirancang &amp; dilatih
+                dari awal (TF-IDF + 2 Hidden Layers + Softmax) tanpa API AI
+                pihak ketiga.
               </p>
             </div>
+            <span className="self-start md:self-center text-[11px] font-mono px-2.5 py-1 rounded bg-black/70 border border-zinc-800 text-zinc-400">
+              In-House DL • Pure NumPy → TypeScript
+            </span>
           </div>
 
           {/* Form Input Prompt */}
@@ -441,7 +284,7 @@ export default function AIRecommendation({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Contoh: Saya cari developer untuk sistem internal kantor / website perusahaan..."
+              placeholder="Contoh: Saya cari developer untuk sistem internal kantor / backend Laravel & MySQL..."
               className="flex-1 h-12 px-4 rounded bg-black/70 border border-zinc-700 focus:border-[#E50914] text-sm text-white placeholder:text-zinc-500 focus:outline-none transition"
             />
             <button
@@ -449,7 +292,7 @@ export default function AIRecommendation({
               disabled={isLoading || !query.trim()}
               className="h-12 px-7 rounded bg-[#E50914] hover:bg-[#f6121d] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm transition shrink-0 cursor-pointer"
             >
-              {isLoading ? "Analyzing Match..." : "Analyze Match"}
+              {isLoading ? "Running Inference..." : "Analyze Match"}
             </button>
           </form>
 
@@ -473,7 +316,7 @@ export default function AIRecommendation({
             ))}
           </div>
 
-          {/* Hasil Analisis AI */}
+          {/* Hasil Analisis Custom Neural Network */}
           <AnimatePresence mode="wait">
             {aiResult && (
               <motion.div
@@ -491,10 +334,9 @@ export default function AIRecommendation({
                   <span className="px-2.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-bold uppercase tracking-widest">
                     {aiResult.badge}
                   </span>
-                  <span className="text-[11px] text-zinc-500 ml-auto">
-                    {aiResult.source === "gemini-ai"
-                      ? "Powered by Gemini AI"
-                      : "Instant Smart Match"}
+                  <span className="text-[11px] text-zinc-400 font-mono ml-auto">
+                    Custom MLP ({aiResult.mlTelemetry.confidence}% confidence •{" "}
+                    {aiResult.mlTelemetry.cvAccuracy}% CV acc)
                   </span>
                 </div>
 
@@ -504,6 +346,63 @@ export default function AIRecommendation({
                 <p className="text-sm text-zinc-300 mt-2 leading-relaxed max-w-3xl">
                   {aiResult.summary}
                 </p>
+
+                {/* Neural Network Softmax Probabilities & Active Tokens */}
+                <div className="mt-4 p-3.5 rounded-lg bg-black/50 border border-zinc-800/90 flex flex-col gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {aiResult.mlTelemetry.probabilities.map((p) => {
+                      const pct = Math.round(p.probability * 100);
+                      const isTop =
+                        p.intent === aiResult.mlTelemetry.predictedIntent;
+                      return (
+                        <div key={p.intent} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span
+                              className={
+                                isTop
+                                  ? "text-white font-semibold truncate"
+                                  : "text-zinc-500 truncate"
+                              }
+                            >
+                              {p.label}
+                            </span>
+                            <span
+                              className={`font-mono ${
+                                isTop ? "text-[#46d369]" : "text-zinc-500"
+                              }`}
+                            >
+                              {pct}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                isTop ? "bg-[#E50914]" : "bg-zinc-600"
+                              }`}
+                              style={{ width: `${Math.max(4, pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {aiResult.mlTelemetry.matchedTokens.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800/70">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 mr-1">
+                        Active TF-IDF Features:
+                      </span>
+                      {aiResult.mlTelemetry.matchedTokens.map((tok) => (
+                        <span
+                          key={tok}
+                          className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300"
+                        >
+                          {tok}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
                   {aiResult.highlights?.map((item, i) => (

@@ -49,7 +49,7 @@ export default function Home() {
   const [activeSection, setActiveSection] = useState("beranda");
 
   useEffect(() => {
-    const savedProfileId = sessionStorage.getItem("farhanflix_profile");
+    const savedProfileId = sessionStorage.getItem("farhan_profile");
     if (savedProfileId) {
       const found = VIEWER_PROFILES.find((p) => p.id === savedProfileId);
       if (found) setViewer(found);
@@ -84,12 +84,12 @@ export default function Home() {
 
   const handleIntroComplete = (selectedProfile: ViewerProfile) => {
     setViewer(selectedProfile);
-    sessionStorage.setItem("farhanflix_profile", selectedProfile.id);
+    sessionStorage.setItem("farhan_profile", selectedProfile.id);
     setShowIntro(false);
   };
 
   const handleReplayIntro = () => {
-    sessionStorage.removeItem("farhanflix_profile");
+    sessionStorage.removeItem("farhan_profile");
     setShowIntro(true);
   };
 
@@ -158,7 +158,7 @@ export default function Home() {
               viewer={viewer}
               onSelectViewer={(selected) => {
                 setViewer(selected);
-                sessionStorage.setItem("farhanflix_profile", selected.id);
+                sessionStorage.setItem("farhan_profile", selected.id);
               }}
             />
             <About />
