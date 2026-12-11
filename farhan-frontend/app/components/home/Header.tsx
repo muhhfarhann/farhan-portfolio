@@ -10,10 +10,10 @@ interface Parameter {
 export default function HeaderContainer({ children }: Parameter) {
   return (
     <motion.header
-      initial={{ y: -40, opacity: 0 }}
+      initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6, ease: "easeOut" }}
-      className="relative z-50"
+      transition={{ duration: 0.35, ease: "easeOut" }}
+      className="sticky top-0 z-50 w-full"
     >
       {children}
     </motion.header>

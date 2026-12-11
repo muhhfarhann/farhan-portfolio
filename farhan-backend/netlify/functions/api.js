@@ -3,6 +3,7 @@ const serverless = require('serverless-http');
 const cors = require('cors');
 const { db } = require('../../src/config/firebase.js');
 const contactRoutes = require('../../src/routes/contact.js');
+const feedbackRoutes = require('../../src/routes/feedback.js');
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/api/contact', contactRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 app.use((err, req, res, next) => {
     console.error(err.stack);

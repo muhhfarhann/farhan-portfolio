@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode } from "react";
 
 interface Parameter {
   children: ReactNode;
@@ -6,8 +6,7 @@ interface Parameter {
 
 export default function Main({ children }: Parameter) {
   return (
-    // Hapus margin atas dan padding samping, biarkan full edge-to-edge
-    <main className="w-full flex flex-col overflow-x-hidden relative">
+    <main className="w-full max-w-6xl mx-auto px-4 py-5 sm:py-6 overflow-x-clip">
       {children}
     </main>
   );

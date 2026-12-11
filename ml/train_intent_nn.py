@@ -1,6 +1,7 @@
 """
 Custom NLP Intent Classifier Neural Network — Trained from Scratch in Pure NumPy.
-Architecture: TF-IDF (Unigram + Bigram) -> Dense(48, ReLU) -> Dense(24, ReLU) -> Dense(4, Softmax)
+Architecture:
+  TF-IDF (Word Unigram + Bigram + Char 4-gram) -> Dense(48, ReLU) -> Dense(24, ReLU) -> Dense(8, Softmax)
 Optimizer: Adam with L2 weight decay and Cross-Entropy loss.
 """
 
@@ -18,14 +19,25 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATASET_PATH = Path(__file__).resolve().parent / "data" / "intent_dataset.json"
 OUTPUT_PATH = ROOT_DIR / "farhan-frontend" / "lib" / "ml" / "intent-model.json"
 
+CHAR_NGRAM_WEIGHT = 0.55
+
 
 def tokenize(text: str) -> list[str]:
+    """Extract word unigrams, word bigrams, and boundary-aware char 4-grams."""
     cleaned = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
     if not cleaned:
         return []
     words = [w for w in cleaned.split() if len(w) >= 2]
     bigrams = [f"{words[i]}_{words[i + 1]}" for i in range(len(words) - 1)]
-    return words + bigrams
+
+    char_ngrams: list[str] = []
+    for w in words:
+        if len(w) >= 4:
+            padded = f"^{w}$"
+            for i in range(len(padded) - 3):
+                char_ngrams.append(f"c4:{padded[i : i + 4]}")
+
+    return words + bigrams + char_ngrams
 
 
 def build_vocab_and_idf(texts: list[str]) -> tuple[list[str], np.ndarray]:
@@ -33,9 +45,19 @@ def build_vocab_and_idf(texts: list[str]) -> tuple[list[str], np.ndarray]:
     for text in texts:
         df.update(set(tokenize(text)))
 
-    vocab = sorted(
-        [tok for tok, count in df.items() if ("_" not in tok and count >= 1) or ("_" in tok and count >= 2)]
-    )
+    vocab_list: list[str] = []
+    for tok, count in df.items():
+        if tok.startswith("c4:"):
+            if count >= 5:
+                vocab_list.append(tok)
+        elif "_" in tok:
+            if count >= 2:
+                vocab_list.append(tok)
+        else:
+            if count >= 1:
+                vocab_list.append(tok)
+
+    vocab = sorted(vocab_list)
     n_docs = len(texts)
     idf = np.array(
         [math.log((n_docs + 1.0) / (df[tok] + 1.0)) + 1.0 for tok in vocab],
@@ -44,7 +66,7 @@ def build_vocab_and_idf(texts: list[str]) -> tuple[list[str], np.ndarray]:
     return vocab, idf
 
 
-def vectorize(texts: list[str], vocab_index: dict[str, int], idf: np.ndarray) -> np.ndarray:
+def vectorize(texts: list[str], vocab_index: dict[str, int], idf: np.ndarray, vocab: list[str]) -> np.ndarray:
     x = np.zeros((len(texts), len(vocab_index)), dtype=np.float64)
     for row_idx, text in enumerate(texts):
         counts = Counter(tokenize(text))
@@ -52,7 +74,8 @@ def vectorize(texts: list[str], vocab_index: dict[str, int], idf: np.ndarray) ->
             col_idx = vocab_index.get(tok)
             if col_idx is not None:
                 tf = 1.0 + math.log(cnt)
-                x[row_idx, col_idx] = tf * idf[col_idx]
+                weight = CHAR_NGRAM_WEIGHT if vocab[col_idx].startswith("c4:") else 1.0
+                x[row_idx, col_idx] = tf * idf[col_idx] * weight
         norm = np.linalg.norm(x[row_idx])
         if norm > 0:
             x[row_idx] /= norm
@@ -99,7 +122,7 @@ class CustomIntentMLP:
         cache: dict[str, np.ndarray],
         y_indices: np.ndarray,
         lr: float = 0.008,
-        l2_lambda: float = 1e-3,
+        l2_lambda: float = 5e-3,
     ) -> float:
         n = cache["x"].shape[0]
         probs = cache["probs"]
@@ -167,7 +190,7 @@ def train_and_evaluate() -> None:
     texts = [s["text"] for s in samples]
     labels = np.array([class_to_idx[s["label"]] for s in samples], dtype=np.int64)
 
-    epochs = 120
+    epochs = 150
     hidden1, hidden2 = 48, 24
 
     # 5-Fold Stratified Cross-Validation for honest generalization score
@@ -185,32 +208,32 @@ def train_and_evaluate() -> None:
 
         vocab, idf = build_vocab_and_idf(train_texts)
         vocab_index = {tok: i for i, tok in enumerate(vocab)}
-        x_train = vectorize(train_texts, vocab_index, idf)
-        x_val = vectorize(val_texts, vocab_index, idf)
+        x_train = vectorize(train_texts, vocab_index, idf, vocab)
+        x_val = vectorize(val_texts, vocab_index, idf, vocab)
 
         model = CustomIntentMLP(len(vocab), hidden1, hidden2, len(classes), seed=42 + fold_idx)
         for _ in range(epochs):
             _, cache = model.forward(x_train)
-            model.step(cache, y_train, lr=0.008, l2_lambda=1e-3)
+            model.step(cache, y_train, lr=0.008, l2_lambda=5e-3)
 
         val_preds = model.predict(x_val)
         acc = float(np.mean(val_preds == y_val))
         fold_accs.append(acc)
 
     cv_val_accuracy = float(np.mean(fold_accs))
-    print(f"5-Fold CV Validation Accuracy: {cv_val_accuracy * 100:.2f}% (folds: {[round(a*100, 1) for a in fold_accs]})")
+    print(f"5-Fold CV Validation Accuracy: {cv_val_accuracy * 100:.2f}% (folds: {[round(a * 100, 1) for a in fold_accs]})")
 
     # Train final production model on all curated samples
     vocab, idf = build_vocab_and_idf(texts)
     vocab_index = {tok: i for i, tok in enumerate(vocab)}
-    x_all = vectorize(texts, vocab_index, idf)
+    x_all = vectorize(texts, vocab_index, idf, vocab)
 
     final_model = CustomIntentMLP(len(vocab), hidden1, hidden2, len(classes), seed=42)
     final_loss = 0.0
     for epoch in range(1, epochs + 1):
         _, cache = final_model.forward(x_all)
-        final_loss = final_model.step(cache, labels, lr=0.008, l2_lambda=1e-3)
-        if epoch in (1, 40, 80, epochs):
+        final_loss = final_model.step(cache, labels, lr=0.008, l2_lambda=5e-3)
+        if epoch in (1, 50, 100, epochs):
             preds = final_model.predict(x_all)
             acc = float(np.mean(preds == labels))
             print(f"Epoch {epoch:3d}/{epochs} | Loss: {final_loss:.4f} | Train Acc: {acc * 100:.2f}%")
@@ -218,11 +241,12 @@ def train_and_evaluate() -> None:
     train_acc = float(np.mean(final_model.predict(x_all) == labels))
 
     def round_list(arr: np.ndarray) -> list:
-        return np.round(arr, 6).tolist()
+        return np.round(arr, 4).tolist()
 
     export_payload = {
-        "modelName": "Farhan Intent Neural Network (MLP)",
-        "architecture": f"TF-IDF({len(vocab)}) -> Dense({hidden1}, ReLU) -> Dense({hidden2}, ReLU) -> Dense({len(classes)}, Softmax)",
+        "modelName": "Farhan Intent Neural Network v2 (MLP + Char4)",
+        "architecture": f"TF-IDF({len(vocab)}, Word+Char4) -> Dense({hidden1}, ReLU) -> Dense({hidden2}, ReLU) -> Dense({len(classes)}, Softmax)",
+        "charWeight": CHAR_NGRAM_WEIGHT,
         "classes": classes,
         "vocab": vocab,
         "idf": round_list(idf),

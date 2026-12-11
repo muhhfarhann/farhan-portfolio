@@ -2,9 +2,15 @@ export default function Logo() {
   return (
     <a
       href="#beranda"
-      className="font-bebas text-3xl sm:text-4xl text-[#E50914] tracking-wider drop-shadow-[0_2px_10px_rgba(229,9,20,0.45)] hover:opacity-90 transition"
+      aria-label="Muhammad Farhan Home"
+      className="inline-flex items-center gap-2 group shrink-0"
     >
-      FARHAN
+      <span className="w-9 h-9 rounded-md bg-[#0A66C2] group-hover:bg-[#004182] text-white font-extrabold text-lg tracking-tight flex items-center justify-center shadow-xs transition-colors">
+        MF
+      </span>
+      <span className="hidden xl:inline-block text-sm font-bold text-[#191919] dark:text-white tracking-tight">
+        Farhan<span className="text-[#0A66C2] dark:text-[#70B5F9]">.in</span>
+      </span>
     </a>
   );
 }

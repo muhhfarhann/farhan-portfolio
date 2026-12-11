@@ -6,7 +6,7 @@ interface Parameter {
 
 export default function Footer({ children }: Parameter) {
   return (
-    <footer className="mt-14 flex flex-col sm:flex-row sm:justify-center box-border w-full">
+    <footer className="mt-10 w-full border-t border-[#E0DFDC] dark:border-[#38434F] bg-white dark:bg-[#1B1F23]">
       {children}
     </footer>
   );

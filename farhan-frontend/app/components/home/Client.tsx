@@ -1,7 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { motion, Variants } from "framer-motion";
+import { motion } from "framer-motion";
+
+interface ClientProps {
+  onPrefillContact: (draftText: string, sourceLabel: string) => void;
+}
 
 interface ClientItem {
   id: string;
@@ -9,7 +13,6 @@ interface ClientItem {
   shortName: string;
   sector: string;
   logo: string;
-  logoBg: string;
   url: string;
 }
 
@@ -19,8 +22,7 @@ const clients: ClientItem[] = [
     name: "PT Riga Maju Bersama (1ADS)",
     shortName: "1ADS Agency",
     sector: "OOH Advertising & Digital Printing",
-    logo: "/img/1ads.jpg",
-    logoBg: "bg-black border-zinc-800",
+    logo: "/img/1ads.PNG",
     url: "https://www.1adsagency.com/",
   },
   {
@@ -29,149 +31,122 @@ const clients: ClientItem[] = [
     shortName: "Kementerian Pelindungan Pekerja Migran Indonesia",
     sector: "Instansi Pemerintah Republik Indonesia",
     logo: "/img/kp2mi.png",
-    logoBg: "bg-white border-zinc-200",
     url: "https://www.kp2mi.go.id/",
   },
 ];
 
-export default function Client() {
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.18 },
-    },
-  };
-
-  const cardVariants: Variants = {
-    hidden: { opacity: 0, y: 30, scale: 0.96 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      scale: 1,
-      transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
-    },
+export default function Client({ onPrefillContact }: ClientProps) {
+  const handleStartPartner = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    onPrefillContact(
+      "Halo Farhan, perusahaan/instansi kami tertarik berkolaborasi untuk pengembangan website atau sistem web kustom.",
+      "Partner Collaboration",
+    );
+    document.getElementById("kontak")?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
-    <section id="clients" className="w-full py-20 border-y border-zinc-900">
-      <div className="max-w-7xl mx-auto px-5 sm:px-12">
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-50px" }}
-          className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
-        >
+    <section id="clients" className="w-full">
+      <div className="li-card p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#E0DFDC] dark:border-[#38434F]">
           <div>
-            <span className="text-xs font-bold uppercase tracking-[0.3em] text-[#E50914] block mb-1">
-              STUDIO CO-PRODUCTIONS
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A66C2] dark:text-[#70B5F9] block">
+              Organizations &amp; Partners
             </span>
-            <h2 className="font-bebas text-4xl sm:text-5xl text-white tracking-wide">
-              Partners &amp; Clients
+            <h2 className="text-lg sm:text-xl font-bold text-[#191919] dark:text-white">
+              Dipercaya Swasta &amp; Instansi
             </h2>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-400 max-w-md">
-            Dipercaya oleh perusahaan swasta dan instansi pemerintah dalam
-            pengembangan solusi digital.
-          </p>
-        </motion.div>
+          <span className="text-xs text-[#666666] dark:text-zinc-400">
+            Trusted Collaborations
+          </span>
+        </div>
 
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-40px" }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-6"
-        >
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
           {clients.map((client, idx) => (
             <motion.a
               key={client.id}
               href={client.url}
               target="_blank"
               rel="noopener noreferrer"
-              variants={cardVariants}
-              whileHover={{ y: -8, scale: 1.02 }}
-              transition={{ type: "spring", stiffness: 260, damping: 20 }}
-              className="group relative flex flex-col justify-between rounded-lg bg-[#181818] hover:bg-[#202020] border border-zinc-800 hover:border-[#E50914]/80 p-6 shadow-lg hover:shadow-[0_18px_45px_rgba(229,9,20,0.16)] transition-colors"
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-40px" }}
+              transition={{ duration: 0.35, delay: idx * 0.08 }}
+              className="group flex flex-col justify-between rounded-xl bg-[#F9FAFB] dark:bg-[#23282E] border border-[#E0DFDC] dark:border-[#38434F] hover:border-[#0A66C2] dark:hover:border-[#70B5F9] p-4 transition-all"
             >
               <div>
-                {/* Header Label */}
-                <div className="flex items-center justify-between mb-6">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[#46d369]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#46d369]" />
-                    OFFICIAL PARTNER 0{idx + 1}
+                <div className="flex items-center justify-between mb-3">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#057642] dark:text-emerald-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#057642]" />
+                    Partner 0{idx + 1}
                   </span>
-                  <span className="text-xs text-zinc-500 group-hover:text-white transition">
+                  <span className="text-xs text-[#666666] dark:text-zinc-400 group-hover:text-[#0A66C2]">
                     ↗
                   </span>
                 </div>
 
-                {/* Logo Showcase Frame */}
-                <div
-                  className={`relative w-full h-36 rounded-md border ${client.logoBg} flex items-center justify-center p-5 overflow-hidden mb-6`}
-                >
+                <div className="relative w-full h-24 rounded-lg bg-white border border-[#E0DFDC] dark:border-[#38434F] flex items-center justify-center p-3 overflow-hidden mb-3">
                   <div className="relative w-full h-full">
                     <Image
                       src={client.logo}
                       alt={client.name}
                       fill
-                      sizes="(max-width: 768px) 80vw, 300px"
-                      className="object-contain transition-transform duration-500 group-hover:scale-108"
+                      sizes="(max-width: 768px) 80vw, 240px"
+                      className="object-contain transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>
                 </div>
 
-                {/* Client Details */}
-                <h3 className="text-lg sm:text-xl font-bold text-white group-hover:text-[#E50914] transition-colors">
+                <h3 className="text-sm font-bold text-[#191919] dark:text-white group-hover:text-[#0A66C2] dark:group-hover:text-[#70B5F9] transition-colors">
                   {client.name}
                 </h3>
-                <p className="text-xs font-medium text-zinc-300 mt-1">
+                <p className="text-xs text-[#4B5563] dark:text-zinc-300 mt-0.5">
                   {client.shortName}
                 </p>
               </div>
 
-              <div className="mt-5 pt-4 border-t border-zinc-800/90 flex items-center justify-between text-xs text-zinc-400">
-                <span className="truncate">{client.sector}</span>
+              <div className="mt-3 pt-2.5 border-t border-[#E0DFDC] dark:border-[#38434F] text-[11px] text-[#666666] dark:text-zinc-400 truncate">
+                {client.sector}
               </div>
             </motion.a>
           ))}
 
-          {/* Slot ke-3: Call to Action untuk Calon Client Berikutnya */}
-          <motion.a
+          {/* Slot 3: Next Collaboration */}
+          <a
             href="#kontak"
-            variants={cardVariants}
-            whileHover={{ y: -6 }}
-            className="group flex flex-col justify-between rounded-lg bg-linear-to-br from-[#181818] via-[#1f1214] to-[#141414] border border-dashed border-zinc-700 hover:border-[#E50914] p-6 transition-colors"
+            onClick={handleStartPartner}
+            className="group flex flex-col justify-between rounded-xl bg-[#EDF3F8]/70 dark:bg-[#232D38] border border-dashed border-[#0A66C2]/50 hover:border-[#0A66C2] p-4 transition-all"
           >
             <div>
-              <span className="inline-block px-2 py-0.5 bg-[#E50914] text-white text-[10px] font-bold uppercase tracking-widest rounded-xs mb-5">
-                OPEN CASTING
+              <span className="inline-block px-2 py-0.5 bg-[#0A66C2] text-white text-[10px] font-bold uppercase tracking-wider rounded-full mb-3">
+                OPEN FOR COLLAB
               </span>
-              <div className="w-full h-36 rounded-md bg-black/40 border border-zinc-800/80 flex flex-col items-center justify-center mb-6">
-                <span className="font-bebas text-4xl text-zinc-500 group-hover:text-[#E50914] transition-colors">
-                  + YOUR BRAND
+              <div className="w-full h-24 rounded-lg bg-white/80 dark:bg-[#1B1F23] border border-[#D4E3F1] dark:border-[#38434F] flex flex-col items-center justify-center mb-3">
+                <span className="text-lg font-extrabold text-[#0A66C2] dark:text-[#70B5F9]">
+                  + Your Brand
                 </span>
-                <span className="text-[11px] text-zinc-500">
-                  Next Co-Production
+                <span className="text-[11px] text-[#666666] dark:text-zinc-400">
+                  Next Digital Project
                 </span>
               </div>
-              <h3 className="text-lg sm:text-xl font-bold text-white">
-                Become Our Next Partner
+              <h3 className="text-sm font-bold text-[#191919] dark:text-white">
+                Become the Next Partner
               </h3>
-              <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                Siap berkolaborasi membangun website korporat, portal instansi,
-                atau sistem kustom berikutnya.
+              <p className="text-xs text-[#4B5563] dark:text-zinc-300 mt-1 leading-relaxed">
+                Siap membangun website korporat, portal instansi, atau sistem web
+                kustom berikutnya.
               </p>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-zinc-800/90 flex items-center justify-between text-xs font-semibold text-[#E50914]">
-              <span>Start a Project</span>
+            <div className="mt-3 pt-2.5 border-t border-[#D4E3F1] dark:border-[#38434F] flex items-center justify-between text-xs font-semibold text-[#0A66C2] dark:text-[#70B5F9]">
+              <span>Mulai Diskusi</span>
               <span className="group-hover:translate-x-1 transition-transform">
                 →
               </span>
             </div>
-          </motion.a>
-        </motion.div>
+          </a>
+        </div>
       </div>
     </section>
   );

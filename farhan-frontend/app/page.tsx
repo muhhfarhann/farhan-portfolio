@@ -13,23 +13,26 @@ import Hero from "./components/home/Hero";
 import AIRecommendation from "./components/home/AIRecommendation";
 import About from "./components/home/About";
 import Portfolio from "./components/home/Portfolio";
+import Certification from "./components/home/Certification";
 import Client from "./components/home/Client";
 import Contact from "./components/home/Contact";
 import Footer from "./components/home/Footer";
 import Navbar from "./components/home/Navbar";
 import FooterSection from "./components/home/FooterSection";
-import Certification from "./components/home/Certification";
 import ParallaxBackground from "./components/home/ParallaxBackground";
-import NetflixIntro, {
+import ThemeToggle from "./components/home/ThemeToggle";
+import ProfileSidebar from "./components/home/ProfileSidebar";
+import ProfileIntro, {
   VIEWER_PROFILES,
   ViewerProfile,
-} from "./components/home/NetflixIntro";
+} from "./components/home/ProfileIntro";
+import type { ContactDraft } from "./hooks/useContact";
 
 const text = [
   "Full-Stack Web Developer",
   "MERN Stack Specialist",
   "PHP & Laravel Engineer",
-  "RESTful API & MySQL",
+  "Custom ML & RESTful API",
 ];
 
 const firstStack = [
@@ -48,6 +51,14 @@ export default function Home() {
   const [index, setIndex] = useState(0);
   const [activeSection, setActiveSection] = useState("beranda");
 
+  const [headerSearch, setHeaderSearch] = useState("");
+  const [externalAiQuery, setExternalAiQuery] = useState<{
+    text: string;
+    key: number;
+  } | null>(null);
+  const [contactDraft, setContactDraft] = useState<ContactDraft | null>(null);
+  const [feedbackCount, setFeedbackCount] = useState(0);
+
   useEffect(() => {
     const savedProfileId = sessionStorage.getItem("farhan_profile");
     if (savedProfileId) {
@@ -58,26 +69,38 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY;
-      setIsScroll(scrollY > 40);
+    const sectionIds = [
+      "beranda",
+      "ai-matcher",
+      "portfolio",
+      "ml-lab",
+      "tentang",
+      "certif",
+      "clients",
+      "kontak",
+    ];
 
-      if (scrollY < 500) setActiveSection("beranda");
-      else if (scrollY >= 500 && scrollY < 1800) setActiveSection("tentang");
-      else if (scrollY >= 1800 && scrollY < 2600) setActiveSection("portfolio");
-      else if (scrollY >= 2600 && scrollY < 3300) setActiveSection("certif");
-      else if (scrollY >= 3300 && scrollY < 3900) setActiveSection("clients");
-      else setActiveSection("kontak");
+    const handleScroll = () => {
+      setIsScroll(window.scrollY > 20);
+      const scrollCenter = window.scrollY + 180;
+      let current = "beranda";
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= scrollCenter) {
+          current = id;
+        }
+      }
+      setActiveSection(current === "clients" ? "certif" : current);
     };
 
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   useEffect(() => {
     const intervalId = setInterval(
       () => setIndex((i) => (i + 1) % text.length),
-      2400,
+      2600,
     );
     return () => clearInterval(intervalId);
   }, []);
@@ -88,84 +111,152 @@ export default function Home() {
     setShowIntro(false);
   };
 
+  const handleSelectViewer = (selected: ViewerProfile) => {
+    setViewer(selected);
+    sessionStorage.setItem("farhan_profile", selected.id);
+  };
+
   const handleReplayIntro = () => {
     sessionStorage.removeItem("farhan_profile");
     setShowIntro(true);
   };
 
-  const handleClick = () => {
-    setClick((prev) => !prev);
+  const handlePrefillContact = (draftText: string, sourceLabel: string) => {
+    setContactDraft({
+      text: draftText,
+      sourceLabel,
+      key: Date.now(),
+    });
+  };
+
+  const handleHeaderSearchSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmed = headerSearch.trim();
+    if (!trimmed) return;
+    setExternalAiQuery({ text: trimmed, key: Date.now() });
+    document.getElementById("ai-matcher")?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
     <>
       <AnimatePresence mode="wait">
-        {showIntro && <NetflixIntro onComplete={handleIntroComplete} />}
+        {showIntro && <ProfileIntro onComplete={handleIntroComplete} />}
       </AnimatePresence>
 
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: showIntro ? 0 : 1 }}
-        transition={{ duration: 0.8, ease: "easeOut" }}
+        transition={{ duration: 0.45, ease: "easeOut" }}
       >
         <ParallaxBackground />
 
         <HeaderContainer>
           <ContainerHeader isScroll={isScroll}>
-            <div className="flex items-center gap-8">
+            {/* Left: Brand MF + LinkedIn-style Quick AI Search */}
+            <div className="flex items-center gap-2.5 flex-1 md:flex-initial min-w-0">
               <Logo />
-              <Navbar click={click} activeSection={activeSection} />
+
+              <form
+                onSubmit={handleHeaderSearchSubmit}
+                className="relative hidden sm:flex items-center w-52 lg:w-64"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  className="absolute left-3 text-[#666666] dark:text-zinc-400 pointer-events-none"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  value={headerSearch}
+                  onChange={(e) => setHeaderSearch(e.target.value)}
+                  placeholder="Tanya AI (Laravel, CNN, CV)..."
+                  className="w-full h-9 pl-9 pr-3 rounded-md bg-[#EDF3F8] dark:bg-[#293138] border border-transparent focus:border-[#0A66C2] text-xs text-[#191919] dark:text-white placeholder:text-[#666666] dark:placeholder:text-zinc-400 focus:outline-none transition"
+                />
+              </form>
             </div>
 
-            <div className="ml-auto flex items-center gap-3 sm:gap-4">
-              <a
-                href="#kontak"
-                className="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded bg-zinc-900/90 border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-[#E50914] transition"
-              >
-                <span className="w-2 h-2 rounded-full bg-[#E50914] animate-ping" />
-                <span>AVAILABLE</span>
-              </a>
+            {/* Center: LinkedIn Nav Tabs */}
+            <Navbar
+              click={click}
+              activeSection={activeSection}
+              onItemClick={() => setClick(false)}
+            />
 
+            {/* Right: Profile Pill + ThemeToggle + Mobile Menu */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleReplayIntro}
-                title="Switch Profile / Replay Intro"
-                className="group flex items-center gap-2 focus:outline-none cursor-pointer"
+                title="Ganti Profil Pengunjung"
+                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#F4F2EE] dark:bg-[#293138] border border-[#E0DFDC] dark:border-[#38434F] hover:border-[#0A66C2] transition cursor-pointer"
               >
-                <div className="relative w-8 h-8 rounded overflow-hidden border border-zinc-600 group-hover:border-[#E50914] transition">
+                <div className="relative w-6 h-6 rounded-full overflow-hidden border border-white dark:border-[#1B1F23]">
                   <Image
                     src={viewer.avatar}
                     alt={viewer.name}
                     fill
-                    sizes="32px"
+                    sizes="24px"
                     className="object-cover"
                   />
                 </div>
-                <span className="hidden lg:inline-block text-xs text-zinc-300 group-hover:text-white transition">
+                <span className="hidden lg:inline-block text-xs font-semibold text-[#191919] dark:text-zinc-200">
                   {viewer.name.split(" ")[0]}
                 </span>
               </button>
 
-              <MenuButton click={click} handleClick={handleClick} />
+              <ThemeToggle />
+              <MenuButton
+                click={click}
+                handleClick={() => setClick((prev) => !prev)}
+              />
             </div>
           </ContainerHeader>
         </HeaderContainer>
 
         <Main>
           <ContainerMain>
-            <Hero index={index} text={text} viewerName={viewer.name} />
-            <AIRecommendation
-              viewer={viewer}
-              onSelectViewer={(selected) => {
-                setViewer(selected);
-                sessionStorage.setItem("farhan_profile", selected.id);
-              }}
-            />
-            <About />
-            <Portfolio firstStack={firstStack} />
-            <Certification />
-            <Client />
-            <Contact />
+            {/* Left Main Profile Feed (8 cols) */}
+            <div className="lg:col-span-8 space-y-5 min-w-0">
+              <Hero
+                index={index}
+                text={text}
+                viewer={viewer}
+                onPrefillContact={handlePrefillContact}
+              />
+              <AIRecommendation
+                viewer={viewer}
+                onSelectViewer={handleSelectViewer}
+                onPrefillContact={handlePrefillContact}
+                externalQuery={externalAiQuery}
+                onFeedbackRecorded={() => setFeedbackCount((c) => c + 1)}
+              />
+              <Portfolio
+                firstStack={firstStack}
+                viewer={viewer}
+                onPrefillContact={handlePrefillContact}
+                onFeedbackRecorded={() => setFeedbackCount((c) => c + 1)}
+              />
+              <About viewer={viewer} />
+              <Certification viewer={viewer} />
+              <Client onPrefillContact={handlePrefillContact} />
+              <Contact viewer={viewer} draftMessage={contactDraft} />
+            </div>
+
+            {/* Right LinkedIn Sidebar (4 cols) */}
+            <div className="lg:col-span-4 min-w-0">
+              <ProfileSidebar
+                viewer={viewer}
+                onSelectViewer={handleSelectViewer}
+                feedbackCount={feedbackCount}
+              />
+            </div>
           </ContainerMain>
         </Main>
 

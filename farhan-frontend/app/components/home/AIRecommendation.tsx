@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { VIEWER_PROFILES, ViewerProfile } from "./NetflixIntro";
-import {
+import { ViewerProfile, VIEWER_PROFILES } from "./ProfileIntro";
+import type {
   AIRecommendationResult,
-  predictPortfolioIntent,
+  IntentClass,
 } from "@/lib/ml/intentInference";
+import { sendMLFeedback } from "@/lib/ml/feedbackClient";
 
 interface AIRecommendationProps {
   viewer: ViewerProfile;
   onSelectViewer: (profile: ViewerProfile) => void;
+  onPrefillContact: (draftText: string, sourceLabel: string) => void;
+  externalQuery?: { text: string; key: number } | null;
+  onFeedbackRecorded?: () => void;
 }
 
 interface PresetPick {
@@ -21,16 +25,27 @@ interface PresetPick {
   href: string;
 }
 
+const INTENT_OPTIONS: { id: IntentClass; label: string }[] = [
+  { id: "govtech", label: "GovTech & Sistem Internal" },
+  { id: "corporate_web", label: "Website Korporat & Bisnis" },
+  { id: "backend_api", label: "Backend API & Database" },
+  { id: "frontend_ui", label: "Frontend UI & Next.js" },
+  { id: "ml_ai", label: "Custom ML / Deep Learning" },
+  { id: "hiring_availability", label: "Rekrutmen, CV & Jadwal" },
+  { id: "pricing_timeline", label: "Biaya, Timeline & Scope" },
+  { id: "fullstack_general", label: "Full-Stack & Profil Umum" },
+];
+
 const PROFILE_PICKS: Record<
-  string,
+  ViewerProfile["id"],
   { subtitle: string; prompts: string[]; picks: PresetPick[] }
 > = {
   recruiter: {
     subtitle: "Dikurasi otomatis untuk Tim HR, Tech Lead & Hiring Manager",
     prompts: [
-      "Cari Full-Stack Developer React & Node.js siap kerja",
-      "Apakah punya pengalaman kerja di instansi / tim nyata?",
+      "Apakah bersedia full-time WFO Jakarta atau remote?",
       "Kuat di Backend API & Database MySQL/Laravel?",
+      "Ceritakan pengalaman di KP2MI dan Kemendagri",
     ],
     picks: [
       {
@@ -60,8 +75,8 @@ const PROFILE_PICKS: Record<
     subtitle: "Dikurasi otomatis untuk Pemilik Bisnis, Agensi & Instansi",
     prompts: [
       "Mau buat website company profile profesional seperti 1ADS",
-      "Butuh pembuatan sistem web internal kantor yang aman",
-      "Bagaimana cara mulai diskusi proyek website baru?",
+      "Berapa estimasi biaya dan waktu pengerjaan website?",
+      "Butuh sistem web internal kantor dengan NDA",
     ],
     picks: [
       {
@@ -81,8 +96,8 @@ const PROFILE_PICKS: Record<
       {
         match: "98% Match",
         tag: "DIRECT ACCESS",
-        title: "Konsultasi Langsung Tanpa Perantara",
-        desc: "Komunikasi transparan dari tahap perancangan UI/UX, pengembangan backend, hingga website tayang.",
+        title: "Konsultasi Langsung & Estimasi Jelas",
+        desc: "Komunikasi transparan dari tahap brief, desain UI/UX, pengembangan backend, hingga website tayang.",
         href: "#kontak",
       },
     ],
@@ -90,103 +105,206 @@ const PROFILE_PICKS: Record<
   developer: {
     subtitle: "Dikurasi otomatis untuk Sesama Engineer & Kolaborator Teknis",
     prompts: [
-      "Tech stack apa saja yang paling dikuasai Farhan?",
-      "Bagaimana arsitektur Next.js & MERN yang digunakan?",
-      "Tertarik kolaborasi proyek open-source / capstone?",
+      "Bagaimana cara kerja Custom CNN dan NLP Pure NumPy di sini?",
+      "Bagaimana arsitektur Next.js App Router & TypeScript?",
+      "Bagaimana struktur RESTful API di Node.js & Laravel?",
     ],
     picks: [
       {
         match: "99% Match",
-        tag: "MODERN FRONTEND",
-        title: "Next.js App Router + TypeScript",
-        desc: "Implementasi animasi fisika Framer Motion, komponen modular, serta styling responsif Tailwind CSS.",
-        href: "#beranda",
+        tag: "CUSTOM ML / DL",
+        title: "Neural Network & Multi-Digit CNN",
+        desc: "Model NLP MLP (Word+Char4) & CNN MNIST (98.45% acc) dilatih dari nol tanpa API eksternal.",
+        href: "#ml-lab",
       },
       {
         match: "98% Match",
-        tag: "BACKEND ARCHITECTURE",
-        title: "MERN Stack, Laravel & Relational DB",
-        desc: "Perancangan RESTful API end-to-end, autentikasi berbasis peran, serta pengelolaan MongoDB & MySQL.",
-        href: "#tentang",
+        tag: "MODERN FRONTEND",
+        title: "Next.js App Router + TypeScript",
+        desc: "Implementasi UI LinkedIn-style responsif, canvas interaktif real-time, dan komponen modular.",
+        href: "#portfolio",
       },
       {
-        match: "96% Match",
-        tag: "CUSTOM ML / DL",
-        title: "Neural Network & CNN From Scratch",
-        desc: "Model NLP MLP & CNN MNIST yang dirancang dan dilatih dari awal tanpa API pihak ketiga.",
-        href: "#ml-lab",
+        match: "97% Match",
+        tag: "BACKEND ARCHITECTURE",
+        title: "MERN Stack, Laravel & Relational DB",
+        desc: "Perancangan RESTful API end-to-end, Firebase Firestore, autentikasi peran, serta MongoDB & MySQL.",
+        href: "#tentang",
       },
     ],
   },
 };
 
+function buildOfflineFallback(
+  query: string,
+  role: ViewerProfile["id"],
+): AIRecommendationResult {
+  const q = query.trim();
+  return {
+    matchScore: 86,
+    badge: "FALLBACK MATCH",
+    headline: "Siap Membantu Kebutuhan Web & Engineering Anda",
+    summary:
+      "Server inferensi sementara tidak terjangkau; menampilkan ringkasan sesuai profil pengunjung Anda.",
+    highlights: [
+      { title: "Featured Releases", tag: "Portfolio", href: "#portfolio" },
+      { title: "Experience & Education", tag: "Track Record", href: "#tentang" },
+      { title: "Direct Inquiry", tag: "Contact", href: "#kontak" },
+    ],
+    ctaText: "Lanjut ke Form Pesan",
+    ctaHref: "#kontak",
+    prefillMessage: `Halo Farhan, saya ingin bertanya mengenai: "${q}"`,
+    source: "custom-mlp",
+    mlTelemetry: {
+      predictedIntent:
+        role === "client"
+          ? "corporate_web"
+          : role === "developer"
+            ? "ml_ai"
+            : "fullstack_general",
+      viewerRole: role,
+      confidence: 60.0,
+      matchedTokens: [],
+      matchedEntities: [],
+      probabilities: INTENT_OPTIONS.map((opt, idx) => ({
+        intent: opt.id,
+        label: opt.label,
+        probability: idx === 0 ? 0.6 : 0.4 / (INTENT_OPTIONS.length - 1),
+      })),
+      architecture: "Offline Fallback",
+      cvAccuracy: 89.75,
+      totalParameters: 115088,
+    },
+  };
+}
+
 export default function AIRecommendation({
   viewer,
   onSelectViewer,
+  onPrefillContact,
+  externalQuery,
+  onFeedbackRecorded,
 }: AIRecommendationProps) {
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [aiResult, setAiResult] = useState<AIRecommendationResult | null>(null);
+  const [showAllProbs, setShowAllProbs] = useState(false);
+  const [feedbackState, setFeedbackState] = useState<
+    "idle" | "helpful" | "correcting" | "submitted"
+  >("idle");
+  const [correctedLabel, setCorrectedLabel] = useState<IntentClass>("fullstack_general");
 
   const activeConfig = PROFILE_PICKS[viewer.id] ?? PROFILE_PICKS.recruiter;
 
-  const triggerRecommendation = async (customQuery: string) => {
-    const finalQuery = customQuery.trim();
-    if (!finalQuery) return;
+  const triggerRecommendation = useCallback(
+    async (customQuery: string) => {
+      const finalQuery = customQuery.trim();
+      if (!finalQuery) return;
 
-    setIsLoading(true);
-    try {
-      const res = await fetch("/api/recomendation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: finalQuery,
-          viewerRole: viewer.id,
-        }),
-      });
+      setIsLoading(true);
+      setFeedbackState("idle");
+      setShowAllProbs(false);
+      try {
+        const res = await fetch("/api/recomendation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: finalQuery,
+            viewerRole: viewer.id,
+          }),
+        });
 
-      if (!res.ok) {
-        setAiResult(predictPortfolioIntent(finalQuery, viewer.id));
-        return;
+        if (!res.ok) {
+          setAiResult(buildOfflineFallback(finalQuery, viewer.id));
+          return;
+        }
+
+        const data = (await res.json()) as AIRecommendationResult;
+        setAiResult(data);
+        setCorrectedLabel(data.mlTelemetry.predictedIntent);
+      } catch {
+        setAiResult(buildOfflineFallback(finalQuery, viewer.id));
+      } finally {
+        setIsLoading(false);
       }
+    },
+    [viewer.id],
+  );
 
-      const data = (await res.json()) as AIRecommendationResult;
-      setAiResult(data);
-    } catch {
-      setAiResult(predictPortfolioIntent(finalQuery, viewer.id));
-    } finally {
-      setIsLoading(false);
+  // Terima query dari Search Bar di Navbar LinkedIn
+  useEffect(() => {
+    if (externalQuery?.text) {
+      setQuery(externalQuery.text);
+      void triggerRecommendation(externalQuery.text);
     }
-  };
+  }, [externalQuery?.key, externalQuery?.text, triggerRecommendation]);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     void triggerRecommendation(query);
   };
 
+  const handleCtaClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!aiResult) return;
+    if (aiResult.ctaHref === "#kontak") {
+      e.preventDefault();
+      onPrefillContact(aiResult.prefillMessage, `AI Match (${aiResult.badge})`);
+      void sendMLFeedback({
+        type: "recommendation_click",
+        viewerRole: viewer.id,
+        query,
+        predictedIntent: aiResult.mlTelemetry.predictedIntent,
+        confidence: aiResult.mlTelemetry.confidence,
+        metadata: { action: "prefill_contact_cta" },
+      });
+      document.getElementById("kontak")?.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const handleIntentFeedback = async (
+    helpful: boolean,
+    correction?: IntentClass,
+  ) => {
+    if (!aiResult) return;
+    setFeedbackState(helpful ? "helpful" : "submitted");
+    await sendMLFeedback({
+      type: "intent_feedback",
+      viewerRole: viewer.id,
+      query,
+      predictedIntent: aiResult.mlTelemetry.predictedIntent,
+      helpful,
+      correctedLabel: correction ?? null,
+      confidence: aiResult.mlTelemetry.confidence,
+      metadata: { matchedEntities: aiResult.mlTelemetry.matchedEntities },
+    });
+    onFeedbackRecorded?.();
+  };
+
+  const visibleProbs = aiResult
+    ? showAllProbs
+      ? aiResult.mlTelemetry.probabilities
+      : aiResult.mlTelemetry.probabilities.slice(0, 4)
+    : [];
+
   return (
-    <section className="relative w-full py-16 border-b border-zinc-900/90">
-      <div className="max-w-7xl mx-auto px-5 sm:px-12">
-        {/* Header Bar + Switcher Tipe Pengunjung */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+    <section id="ai-matcher" className="w-full space-y-5">
+      {/* Card 1: Top Picks For Viewer */}
+      <div className="li-card p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E0DFDC] dark:border-[#38434F]">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#E50914]/15 border border-[#E50914]/40 mb-2.5">
-              <span className="w-2 h-2 rounded-full bg-[#E50914] animate-pulse" />
-              <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#E50914]">
-                FARHAN NEURAL MATCH ENGINE
-              </span>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0A66C2] dark:text-[#70B5F9] mb-1">
+              <span className="w-2 h-2 rounded-full bg-[#057642] animate-pulse" />
+              Curated For Your Profile
             </div>
-            <h2 className="font-bebas text-4xl sm:text-5xl text-white tracking-wide">
-              Top Picks For {viewer.name}
+            <h2 className="text-lg sm:text-xl font-bold text-[#191919] dark:text-white">
+              Top Highlights for {viewer.name}
             </h2>
-            <p className="text-sm text-zinc-400 mt-1">
+            <p className="text-xs text-[#666666] dark:text-zinc-400 mt-0.5">
               {activeConfig.subtitle}
             </p>
           </div>
 
-          {/* Filter Cepat Ganti Peran Pengunjung */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-500 mr-1">Viewing as:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
             {VIEWER_PROFILES.map((p) => {
               const active = p.id === viewer.id;
               return (
@@ -197,253 +315,352 @@ export default function AIRecommendation({
                     onSelectViewer(p);
                     setAiResult(null);
                   }}
-                  className={`px-3.5 py-1.5 rounded text-xs font-semibold transition cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                     active
-                      ? "bg-[#E50914] text-white shadow-lg shadow-[#E50914]/25"
-                      : "bg-[#1f1f1f] text-zinc-400 hover:text-white border border-zinc-800"
+                      ? "bg-[#0A66C2] text-white"
+                      : "bg-[#F4F2EE] dark:bg-[#293138] text-[#666666] dark:text-zinc-300 hover:text-[#191919] dark:hover:text-white"
                   }`}
                 >
-                  {p.name}
+                  {p.name.split(" ")[0]}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* 3 Kartu Rekomendasi Otomatis Berdasarkan Profil */}
         <AnimatePresence mode="wait">
           <motion.div
             key={viewer.id}
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.35 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25 }}
+            className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4"
           >
             {activeConfig.picks.map((pick, idx) => (
-              <motion.a
+              <a
                 key={pick.title}
                 href={pick.href}
-                whileHover={{ y: -6, scale: 1.015 }}
-                transition={{ type: "spring", stiffness: 280, damping: 20 }}
-                className="group relative flex flex-col justify-between rounded-lg bg-[#181818] hover:bg-[#222222] border border-zinc-800 hover:border-zinc-600 p-6 transition-colors"
+                onClick={() => {
+                  void sendMLFeedback({
+                    type: "recommendation_click",
+                    viewerRole: viewer.id,
+                    metadata: { pickTitle: pick.title, href: pick.href },
+                  });
+                }}
+                className="group flex flex-col justify-between rounded-xl border border-[#E0DFDC] dark:border-[#38434F] bg-[#F9FAFB] dark:bg-[#23282E] hover:border-[#0A66C2] dark:hover:border-[#70B5F9] p-4 transition-all"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-bold text-[#46d369]">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-[11px] font-bold text-[#057642] dark:text-emerald-400">
                       {pick.match}
                     </span>
-                    <span className="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white dark:bg-[#1B1F23] border border-[#E0DFDC] dark:border-[#38434F] text-[#666666] dark:text-zinc-300">
                       #{idx + 1} {pick.tag}
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold text-white group-hover:text-[#E50914] transition-colors mb-2">
+                  <h3 className="text-sm font-bold text-[#191919] dark:text-white group-hover:text-[#0A66C2] dark:group-hover:text-[#70B5F9] transition-colors">
                     {pick.title}
                   </h3>
-                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  <p className="text-xs text-[#666666] dark:text-zinc-400 mt-1.5 leading-relaxed">
                     {pick.desc}
                   </p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-zinc-800/80 flex items-center justify-between text-xs font-semibold text-zinc-300 group-hover:text-white">
-                  <span>Jump to Section</span>
-                  <span className="group-hover:translate-x-1 transition-transform text-[#E50914]">
+                <div className="mt-3 pt-2.5 border-t border-[#E0DFDC] dark:border-[#38434F] flex items-center justify-between text-xs font-semibold text-[#0A66C2] dark:text-[#70B5F9]">
+                  <span>Lihat Bagian</span>
+                  <span className="group-hover:translate-x-1 transition-transform">
                     →
                   </span>
                 </div>
-              </motion.a>
+              </a>
             ))}
           </motion.div>
         </AnimatePresence>
+      </div>
 
-        {/* Kotak Interaktif: Ask Farhan Custom Neural Network */}
-        <div className="rounded-xl bg-linear-to-br from-[#1b1b1b] via-[#151515] to-[#201012] border border-zinc-800 p-6 sm:p-8 shadow-2xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
-            <div>
-              <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                <span className="text-[#E50914]">✦</span> Ask Farhan Neural
-                Matcher
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                Ditenagai Custom MLP Neural Network yang dirancang &amp; dilatih
-                dari awal (TF-IDF + 2 Hidden Layers + Softmax) tanpa API AI
-                pihak ketiga.
-              </p>
-            </div>
-            <span className="self-start md:self-center text-[11px] font-mono px-2.5 py-1 rounded bg-black/70 border border-zinc-800 text-zinc-400">
-              In-House DL • Pure NumPy → TypeScript
-            </span>
+      {/* Card 2: Interactive Custom NLP Neural Matcher */}
+      <div className="li-card p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-base sm:text-lg font-bold text-[#191919] dark:text-white flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#0A66C2]/12 text-[#0A66C2] dark:text-[#70B5F9] text-xs font-bold">
+                AI
+              </span>
+              Ask Farhan Neural Matcher
+            </h3>
+            <p className="text-xs text-[#666666] dark:text-zinc-400 mt-0.5">
+              Custom MLP v2 (Word + Char 4-gram TF-IDF • 8 Intents • Role-Aware)
+              dilatih dari nol dengan Pure NumPy.
+            </p>
           </div>
+          <span className="self-start sm:self-center text-[11px] font-mono-ml px-2.5 py-1 rounded-full bg-[#EDF3F8] dark:bg-[#293138] text-[#0A66C2] dark:text-[#70B5F9] font-semibold">
+            89.75% 5-Fold CV • In-House DL
+          </span>
+        </div>
 
-          {/* Form Input Prompt */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex flex-col sm:flex-row gap-3"
+        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tanyakan kebutuhan Anda: mis. 'cari backend Laravel', 'estimasi web company profile', 'cara kerja CNN'..."
+            className="flex-1 h-11 px-4 rounded-full bg-[#F4F2EE] dark:bg-[#293138] border border-[#E0DFDC] dark:border-[#38434F] focus:border-[#0A66C2] dark:focus:border-[#70B5F9] text-sm text-[#191919] dark:text-white placeholder:text-[#666666] dark:placeholder:text-zinc-400 focus:outline-none transition"
+          />
+          <button
+            type="submit"
+            disabled={isLoading || !query.trim()}
+            className="h-11 px-6 rounded-full bg-[#0A66C2] hover:bg-[#004182] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition shrink-0 cursor-pointer"
           >
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Contoh: Saya cari developer untuk sistem internal kantor / backend Laravel & MySQL..."
-              className="flex-1 h-12 px-4 rounded bg-black/70 border border-zinc-700 focus:border-[#E50914] text-sm text-white placeholder:text-zinc-500 focus:outline-none transition"
-            />
+            {isLoading ? "Analyzing..." : "Analyze Match"}
+          </button>
+        </form>
+
+        {/* Quick Prompt Chips */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium text-[#666666] dark:text-zinc-400">
+            Saran cepat:
+          </span>
+          {activeConfig.prompts.map((sample) => (
             <button
-              type="submit"
-              disabled={isLoading || !query.trim()}
-              className="h-12 px-7 rounded bg-[#E50914] hover:bg-[#f6121d] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm transition shrink-0 cursor-pointer"
+              key={sample}
+              type="button"
+              onClick={() => {
+                setQuery(sample);
+                void triggerRecommendation(sample);
+              }}
+              className="text-xs px-3 py-1 rounded-full bg-[#F4F2EE] dark:bg-[#293138] hover:bg-[#EDF3F8] dark:hover:bg-[#323C46] border border-[#E0DFDC] dark:border-[#38434F] hover:border-[#0A66C2] text-[#191919] dark:text-zinc-200 transition cursor-pointer"
             >
-              {isLoading ? "Running Inference..." : "Analyze Match"}
+              &ldquo;{sample}&rdquo;
             </button>
-          </form>
+          ))}
+        </div>
 
-          {/* Quick Prompt Chips */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-zinc-500 uppercase tracking-wider mr-1">
-              Try asking:
-            </span>
-            {activeConfig.prompts.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => {
-                  setQuery(sample);
-                  void triggerRecommendation(sample);
-                }}
-                className="text-xs px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-zinc-300 transition cursor-pointer"
-              >
-                &ldquo;{sample}&rdquo;
-              </button>
-            ))}
-          </div>
+        {/* Result Panel */}
+        <AnimatePresence mode="wait">
+          {aiResult && (
+            <motion.div
+              key={aiResult.headline + query}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.3 }}
+              className="mt-5 pt-5 border-t border-[#E0DFDC] dark:border-[#38434F]"
+            >
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#057642]/12 text-[#057642] dark:text-emerald-400 text-xs font-bold">
+                  {aiResult.matchScore}% Match
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#0A66C2] text-white text-[10px] font-bold uppercase tracking-wider">
+                  {aiResult.badge}
+                </span>
+                <span className="text-[11px] text-[#666666] dark:text-zinc-400 font-mono-ml sm:ml-auto">
+                  {aiResult.mlTelemetry.confidence}% conf •{" "}
+                  {aiResult.mlTelemetry.cvAccuracy}% CV •{" "}
+                  {viewer.name.split(" ")[0]} mode
+                </span>
+              </div>
 
-          {/* Hasil Analisis Custom Neural Network */}
-          <AnimatePresence mode="wait">
-            {aiResult && (
-              <motion.div
-                key={aiResult.headline + query}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.4 }}
-                className="mt-6 pt-6 border-t border-zinc-800"
-              >
-                <div className="flex flex-wrap items-center gap-3 mb-2">
-                  <span className="px-2.5 py-0.5 rounded bg-[#46d369]/15 border border-[#46d369]/40 text-[#46d369] text-xs font-extrabold">
-                    {aiResult.matchScore}% Match
+              <h4 className="text-lg font-bold text-[#191919] dark:text-white mt-1.5">
+                {aiResult.headline}
+              </h4>
+              <p className="text-sm text-[#4B5563] dark:text-zinc-300 mt-1.5 leading-relaxed">
+                {aiResult.summary}
+              </p>
+
+              {/* Softmax 8-Class Telemetry + Entities + TF-IDF Features */}
+              <div className="mt-4 p-4 rounded-xl bg-[#F9FAFB] dark:bg-[#23282E] border border-[#E0DFDC] dark:border-[#38434F] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono-ml uppercase tracking-wider text-[#666666] dark:text-zinc-400">
+                    Softmax Intent Probabilities ({aiResult.mlTelemetry.probabilities.length} Classes)
                   </span>
-                  <span className="px-2.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-bold uppercase tracking-widest">
-                    {aiResult.badge}
-                  </span>
-                  <span className="text-[11px] text-zinc-400 font-mono ml-auto">
-                    Custom MLP ({aiResult.mlTelemetry.confidence}% confidence •{" "}
-                    {aiResult.mlTelemetry.cvAccuracy}% CV acc)
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProbs((prev) => !prev)}
+                    className="text-[11px] font-semibold text-[#0A66C2] dark:text-[#70B5F9] hover:underline cursor-pointer"
+                  >
+                    {showAllProbs ? "Tampilkan Top 4" : "Lihat Semua 8 Kelas"}
+                  </button>
                 </div>
 
-                <h4 className="text-xl sm:text-2xl font-bold text-white mt-2">
-                  {aiResult.headline}
-                </h4>
-                <p className="text-sm text-zinc-300 mt-2 leading-relaxed max-w-3xl">
-                  {aiResult.summary}
-                </p>
-
-                {/* Neural Network Softmax Probabilities & Active Tokens */}
-                <div className="mt-4 p-3.5 rounded-lg bg-black/50 border border-zinc-800/90 flex flex-col gap-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {aiResult.mlTelemetry.probabilities.map((p) => {
-                      const pct = Math.round(p.probability * 100);
-                      const isTop =
-                        p.intent === aiResult.mlTelemetry.predictedIntent;
-                      return (
-                        <div key={p.intent} className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span
-                              className={
-                                isTop
-                                  ? "text-white font-semibold truncate"
-                                  : "text-zinc-500 truncate"
-                              }
-                            >
-                              {p.label}
-                            </span>
-                            <span
-                              className={`font-mono ${
-                                isTop ? "text-[#46d369]" : "text-zinc-500"
-                              }`}
-                            >
-                              {pct}%
-                            </span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                isTop ? "bg-[#E50914]" : "bg-zinc-600"
-                              }`}
-                              style={{ width: `${Math.max(4, pct)}%` }}
-                            />
-                          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
+                  {visibleProbs.map((p) => {
+                    const pct = Math.round(p.probability * 100);
+                    const isTop =
+                      p.intent === aiResult.mlTelemetry.predictedIntent;
+                    return (
+                      <div key={p.intent} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span
+                            className={
+                              isTop
+                                ? "text-[#191919] dark:text-white font-semibold truncate"
+                                : "text-[#666666] dark:text-zinc-400 truncate"
+                            }
+                          >
+                            {p.label}
+                          </span>
+                          <span
+                            className={`font-mono-ml ${
+                              isTop
+                                ? "text-[#057642] dark:text-emerald-400 font-bold"
+                                : "text-[#666666] dark:text-zinc-400"
+                            }`}
+                          >
+                            {pct}%
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="h-1.5 rounded-full bg-[#E0DFDC] dark:bg-[#38434F] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              isTop ? "bg-[#0A66C2]" : "bg-[#9CA3AF] dark:bg-zinc-600"
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
 
-                  {aiResult.mlTelemetry.matchedTokens.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800/70">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 mr-1">
-                        Active TF-IDF Features:
+                {(aiResult.mlTelemetry.matchedEntities.length > 0 ||
+                  aiResult.mlTelemetry.matchedTokens.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#E0DFDC] dark:border-[#38434F]">
+                    {aiResult.mlTelemetry.matchedEntities.map((ent) => (
+                      <span
+                        key={ent}
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EDF3F8] dark:bg-[#2C3A47] text-[#0A66C2] dark:text-[#70B5F9]"
+                      >
+                        ✦ {ent}
                       </span>
-                      {aiResult.mlTelemetry.matchedTokens.map((tok) => (
-                        <span
-                          key={tok}
-                          className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300"
-                        >
-                          {tok}
-                        </span>
-                      ))}
+                    ))}
+                    {aiResult.mlTelemetry.matchedTokens.map((tok) => (
+                      <span
+                        key={tok}
+                        className="text-[11px] font-mono-ml px-2 py-0.5 rounded bg-white dark:bg-[#1B1F23] border border-[#E0DFDC] dark:border-[#38434F] text-[#666666] dark:text-zinc-300"
+                      >
+                        {tok}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Relevant Jump Highlights */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                {aiResult.highlights.map((item, i) => (
+                  <a
+                    key={i}
+                    href={item.href}
+                    className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-[#1B1F23] hover:bg-[#EDF3F8] dark:hover:bg-[#232D38] border border-[#E0DFDC] dark:border-[#38434F] hover:border-[#0A66C2] transition"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <span className="block text-[10px] text-[#0A66C2] dark:text-[#70B5F9] font-bold uppercase tracking-wider">
+                        {item.tag}
+                      </span>
+                      <span className="text-xs font-semibold text-[#191919] dark:text-white truncate block">
+                        {item.title}
+                      </span>
                     </div>
+                    <span className="text-[#0A66C2] dark:text-[#70B5F9] text-sm shrink-0">
+                      →
+                    </span>
+                  </a>
+                ))}
+              </div>
+
+              {/* Action CTA + Feedback Loop */}
+              <div className="mt-5 pt-4 border-t border-[#E0DFDC] dark:border-[#38434F] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a
+                    href={aiResult.ctaHref}
+                    onClick={handleCtaClick}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer"
+                  >
+                    {aiResult.ctaText}
+                  </a>
+                  {aiResult.secondaryCta && (
+                    <a
+                      href={aiResult.secondaryCta.href}
+                      onClick={(e) => {
+                        if (aiResult.secondaryCta?.href === "#kontak") {
+                          e.preventDefault();
+                          onPrefillContact(
+                            aiResult.prefillMessage,
+                            `AI Match (${aiResult.badge})`,
+                          );
+                          document
+                            .getElementById("kontak")
+                            ?.scrollIntoView({ behavior: "smooth" });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#0A66C2] text-[#0A66C2] dark:text-[#70B5F9] hover:bg-[#0A66C2]/8 text-xs sm:text-sm font-semibold transition"
+                    >
+                      {aiResult.secondaryCta.text}
+                    </a>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
-                  {aiResult.highlights?.map((item, i) => (
-                    <a
-                      key={i}
-                      href={item.href}
-                      className="flex items-center justify-between p-3.5 rounded bg-black/60 hover:bg-zinc-900 border border-zinc-800 hover:border-[#E50914]/60 transition"
-                    >
-                      <div>
-                        <span className="block text-[10px] text-[#E50914] font-bold uppercase tracking-wider">
-                          {item.tag}
-                        </span>
-                        <span className="text-xs sm:text-sm font-semibold text-white">
-                          {item.title}
-                        </span>
-                      </div>
-                      <span className="text-zinc-400 text-sm">→</span>
-                    </a>
-                  ))}
+                {/* Feedback Loop UI */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {feedbackState === "idle" && (
+                    <>
+                      <span className="text-[#666666] dark:text-zinc-400">
+                        Sesuai?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleIntentFeedback(true)}
+                        className="px-2.5 py-1 rounded-full border border-[#E0DFDC] dark:border-[#38434F] hover:border-[#057642] hover:text-[#057642] transition cursor-pointer"
+                      >
+                        👍 Ya
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackState("correcting")}
+                        className="px-2.5 py-1 rounded-full border border-[#E0DFDC] dark:border-[#38434F] hover:border-amber-500 hover:text-amber-600 transition cursor-pointer"
+                      >
+                        👎 Koreksi
+                      </button>
+                    </>
+                  )}
+                  {feedbackState === "correcting" && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        value={correctedLabel}
+                        onChange={(e) =>
+                          setCorrectedLabel(e.target.value as IntentClass)
+                        }
+                        className="text-xs px-2 py-1 rounded-lg bg-[#F4F2EE] dark:bg-[#293138] border border-[#E0DFDC] dark:border-[#38434F] text-[#191919] dark:text-white"
+                      >
+                        {INTENT_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleIntentFeedback(false, correctedLabel)
+                        }
+                        className="px-2.5 py-1 rounded-full bg-[#0A66C2] text-white font-semibold cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  )}
+                  {(feedbackState === "helpful" ||
+                    feedbackState === "submitted") && (
+                    <span className="text-[#057642] dark:text-emerald-400 font-semibold">
+                      ✓ Terima kasih! Feedback disimpan untuk re-training.
+                    </span>
+                  )}
                 </div>
-
-                <div className="mt-5">
-                  <a
-                    href={aiResult.ctaHref}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold transition"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      className="fill-current"
-                    >
-                      <path d="M5 3l14 9-14 9V3z" />
-                    </svg>
-                    {aiResult.ctaText}
-                  </a>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );

@@ -23,6 +23,13 @@ export interface CnnModelPayload {
   };
 }
 
+export interface BoundingBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
 export interface CnnInferenceResult {
   prediction: number;
   confidence: number;
@@ -31,6 +38,18 @@ export interface CnnInferenceResult {
   conv1Maps: Float32Array[]; // 8 maps of 26x26
   conv2Maps: Float32Array[]; // 12 maps of 11x11
   inferenceMs: number;
+}
+
+export interface SegmentedDigitResult {
+  box: BoundingBox;
+  inference: CnnInferenceResult;
+}
+
+export interface MultiDigitInferenceResult {
+  combinedText: string;
+  averageConfidence: number;
+  digits: SegmentedDigitResult[];
+  totalInferenceMs: number;
 }
 
 /**
@@ -280,5 +299,154 @@ export function runCnnInference(
     conv1Maps: c1.maps,
     conv2Maps: c2.maps,
     inferenceMs,
+  };
+}
+
+/**
+ * Segment multi-digit canvas strokes via 8-connected component labeling +
+ * horizontal-overlap stroke merging (e.g. detached top bar on '5'), then classify left-to-right.
+ */
+export function segmentAndPredictCanvas(
+  raw: Float32Array,
+  width: number,
+  height: number,
+  model: CnnModelPayload,
+): MultiDigitInferenceResult | null {
+  const tStart = performance.now();
+  const totalPixels = width * height;
+  const visited = new Uint8Array(totalPixels);
+  const queue = new Int32Array(totalPixels);
+
+  interface RawComponent {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    area: number;
+  }
+
+  const components: RawComponent[] = [];
+  const threshold = 0.1;
+
+  for (let startY = 0; startY < height; startY++) {
+    for (let startX = 0; startX < width; startX++) {
+      const startIdx = startY * width + startX;
+      if (visited[startIdx] || raw[startIdx] <= threshold) continue;
+
+      visited[startIdx] = 1;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = startIdx;
+
+      let minX = startX;
+      let maxX = startX;
+      let minY = startY;
+      let maxY = startY;
+      let area = 0;
+
+      while (head < tail) {
+        const idx = queue[head++];
+        const cy = Math.floor(idx / width);
+        const cx = idx - cy * width;
+        area++;
+
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = cy + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = cx + dx;
+            if (nx < 0 || nx >= width) continue;
+            const nIdx = ny * width + nx;
+            if (!visited[nIdx] && raw[nIdx] > threshold) {
+              visited[nIdx] = 1;
+              queue[tail++] = nIdx;
+            }
+          }
+        }
+      }
+
+      if (area >= 12) {
+        components.push({ minX, minY, maxX, maxY, area });
+      }
+    }
+  }
+
+  if (components.length === 0) return null;
+
+  components.sort((a, b) => a.minX - b.minX);
+
+  // Merge components that belong to the same digit (vertical stroke overlap)
+  const merged: BoundingBox[] = [];
+  for (const comp of components) {
+    let attached = false;
+    for (const box of merged) {
+      const overlap = Math.min(box.maxX, comp.maxX) - Math.max(box.minX, comp.minX) + 1;
+      const minW = Math.min(box.maxX - box.minX + 1, comp.maxX - comp.minX + 1);
+      if (overlap > 0 && overlap / Math.max(1, minW) >= 0.42) {
+        box.minX = Math.min(box.minX, comp.minX);
+        box.minY = Math.min(box.minY, comp.minY);
+        box.maxX = Math.max(box.maxX, comp.maxX);
+        box.maxY = Math.max(box.maxY, comp.maxY);
+        attached = true;
+        break;
+      }
+    }
+    if (!attached) {
+      merged.push({
+        minX: comp.minX,
+        minY: comp.minY,
+        maxX: comp.maxX,
+        maxY: comp.maxY,
+      });
+    }
+  }
+
+  merged.sort((a, b) => a.minX - b.minX);
+  const cappedBoxes = merged.slice(0, 12);
+
+  const digits: SegmentedDigitResult[] = [];
+  for (const box of cappedBoxes) {
+    const pad = 2;
+    const x0 = Math.max(0, box.minX - pad);
+    const y0 = Math.max(0, box.minY - pad);
+    const x1 = Math.min(width - 1, box.maxX + pad);
+    const y1 = Math.min(height - 1, box.maxY + pad);
+    const subW = x1 - x0 + 1;
+    const subH = y1 - y0 + 1;
+
+    const subRaw = new Float32Array(subW * subH);
+    for (let sy = 0; sy < subH; sy++) {
+      const srcRow = (y0 + sy) * width + x0;
+      const dstRow = sy * subW;
+      for (let sx = 0; sx < subW; sx++) {
+        subRaw[dstRow + sx] = raw[srcRow + sx];
+      }
+    }
+
+    const norm28 = preprocessCanvasTo28x28(subRaw, subW, subH);
+    if (!norm28) continue;
+
+    const inference = runCnnInference(norm28, model);
+    digits.push({ box, inference });
+  }
+
+  if (digits.length === 0) return null;
+
+  const combinedText = digits.map((d) => String(d.inference.prediction)).join("");
+  const avgConf =
+    digits.reduce((acc, d) => acc + d.inference.confidence, 0) / digits.length;
+  const totalInferenceMs = Math.round((performance.now() - tStart) * 100) / 100;
+
+  return {
+    combinedText,
+    averageConfidence: Math.round(avgConf * 10) / 10,
+    digits,
+    totalInferenceMs,
   };
 }
